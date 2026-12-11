@@ -1193,7 +1193,7 @@ def self_check() -> List[str]:
                         missing = set(pacc) - pin
                         if missing:
                             problems.append(f"{flavor}: {t} <- {r.prusa}: Prusa values {sorted(missing)} unmapped")
-        for pk, bk, ok in OVERHANG_SPEED_RULES:
+        for _pk, bk, ok in OVERHANG_SPEED_RULES:
             k = ok if flavor == "orca" else bk
             if k and k not in S.OPTIONS:
                 problems.append(f"{flavor}: overhang target {k} unknown")

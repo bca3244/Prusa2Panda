@@ -1,10 +1,13 @@
-# Builds Prusa2Panda for Windows, macOS and Linux and attaches the builds to a GitHub release.
+# Builds Prusa2Panda for Windows, macOS and Linux and, when asked to, puts the builds in a draft
+# GitHub release.
 #
-# Publish a release on GitHub (Releases -> Draft a new release -> new tag such as v0.2.0 ->
-# Publish) and this workflow tests the code on every platform, builds the GUI and the command
-# line tool with PyInstaller, runs real conversions with the built binaries, and uploads them
-# to that release. "Run workflow" on the Actions tab, and every pull request, build and
-# smoke-test them without a release (download them from the run).
+# To release: bump the version (see "Releases" in the README), then Actions -> Release -> Run
+# workflow on main with a tag such as v0.3.0. The workflow checks the version numbers, tests the
+# code on every platform, builds the GUI and the command line tool with PyInstaller, runs real
+# conversions with the built binaries, writes SHA256SUMS.txt, attests build provenance for every
+# file, and creates a *draft* release for that tag with the builds and the CHANGELOG section as
+# notes. Publishing the draft (which creates the tag on the commit that was built) is left to a
+# person. Run workflow without a tag, and every pull request, do everything but the release.
 #
 # What each platform gets:
 #   Windows       Prusa2Panda.exe (GUI), prusa2panda-cli.exe
@@ -12,27 +15,53 @@
 #   macOS x86_64  Prusa2Panda-macos-x86_64.dmg, prusa2panda-cli-macos-x86_64.tar.gz
 #   Linux x86_64  Prusa2Panda-linux-x86_64.tar.gz (Prusa2Panda GUI + prusa2panda-cli), built on
 #                 Ubuntu 22.04 so it runs on any distro with glibc 2.35 or newer
+#
+# Only the last job (publish) gets a token that can write; it runs no code from the repository.
 name: Release
 
 on:
-  release:
-    types: [published]
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag such as v0.3.0 (creates a draft release). Leave empty to only build."
+        required: false
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  # On a release, the tag must match the version in pyproject.toml and prusa2panda/__init__.py,
-  # and CHANGELOG.md must have a section for it; otherwise nothing is built or attached. Bump
-  # them in a PR before publishing the release.
+  # pyproject.toml and prusa2panda/__init__.py must agree and CHANGELOG.md must have a section for
+  # that version (on every pull request too). With a tag, the tag must match the version, the run
+  # must be on main, and the tag must not have a release yet; otherwise nothing is built.
   version:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Check the version numbers
-        run: python3 tools/check_version.py ${{ github.event.release.tag_name }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: python3 tools/check_version.py ${TAG:+"$TAG"}
+
+      - name: Check the release can be created
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Release from main only (this run is on $GITHUB_REF)"; exit 1
+          fi
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release (or draft) for $TAG already exists; delete the draft first"; exit 1
+          fi
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists"; exit 1
+          fi
 
   build:
     name: build (${{ matrix.platform }})
@@ -58,9 +87,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -68,10 +99,9 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libtk8.6 xvfb
 
+      # Exact versions with hashes: a release is built from the same tools every time.
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller pytest
+        run: python -m pip install --require-hashes -r requirements-build.txt
 
       - name: Run tests
         run: python -m pytest -q tests
@@ -93,11 +123,13 @@ jobs:
 
       - name: Check the macOS architecture
         if: runner.os == 'macOS'
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           file dist/prusa2panda-cli dist/Prusa2Panda.app/Contents/MacOS/Prusa2Panda
           for bin in dist/prusa2panda-cli dist/Prusa2Panda.app/Contents/MacOS/Prusa2Panda; do
             archs=$(lipo -archs "$bin")
-            [ "$archs" = "${{ matrix.arch }}" ] || { echo "$bin is $archs, expected ${{ matrix.arch }}"; exit 1; }
+            [ "$archs" = "$ARCH" ] || { echo "$bin is $archs, expected $ARCH"; exit 1; }
           done
 
       # Real conversions with the frozen binary: a module PyInstaller left out only fails here.
@@ -125,6 +157,8 @@ jobs:
           esac
 
       - name: Package
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           set -e
           mkdir -p release
@@ -137,22 +171,88 @@ jobs:
               cp -R dist/Prusa2Panda.app dmg/
               ln -s /Applications dmg/Applications
               hdiutil create -volname Prusa2Panda -srcfolder dmg -ov -format UDZO \
-                "release/Prusa2Panda-${{ matrix.platform }}.dmg"
-              tar -czf "release/prusa2panda-cli-${{ matrix.platform }}.tar.gz" -C dist prusa2panda-cli
+                "release/Prusa2Panda-$PLATFORM.dmg"
+              tar -czf "release/prusa2panda-cli-$PLATFORM.tar.gz" -C dist prusa2panda-cli
               ;;
             Linux)
-              tar -czf "release/Prusa2Panda-${{ matrix.platform }}.tar.gz" -C dist Prusa2Panda prusa2panda-cli
+              tar -czf "release/Prusa2Panda-$PLATFORM.tar.gz" -C dist Prusa2Panda prusa2panda-cli
               ;;
           esac
           ls -l release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Prusa2Panda-${{ matrix.platform }}
           path: release/*
+          if-no-files-found: error
 
-      - name: Attach to the release
-        if: github.event_name == 'release'
+  # Collects every platform's builds, writes SHA256SUMS.txt and the release notes. Runs on pull
+  # requests too, so the release path is exercised before it is needed.
+  assemble:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Prusa2Panda-*
+          path: release
+          merge-multiple: true
+
+      - name: Checksums and release notes
+        run: |
+          set -e
+          expected="Prusa2Panda.exe prusa2panda-cli.exe
+            Prusa2Panda-macos-arm64.dmg prusa2panda-cli-macos-arm64.tar.gz
+            Prusa2Panda-macos-x86_64.dmg prusa2panda-cli-macos-x86_64.tar.gz
+            Prusa2Panda-linux-x86_64.tar.gz"
+          for f in $expected; do [ -s "release/$f" ] || { echo "::error::missing release/$f"; exit 1; }; done
+          (cd release && sha256sum -- * > ../SHA256SUMS.txt) && mv SHA256SUMS.txt release/
+          cat release/SHA256SUMS.txt
+          python3 tools/check_version.py --notes notes.md
+          cat >> notes.md <<'EOF'
+
+          ---
+          Check a download: `sha256sum -c SHA256SUMS.txt --ignore-missing`, or with the GitHub CLI,
+          `gh attestation verify <file> -R bca3244/prusa2panda` (proves it was built by this
+          repository's Release workflow).
+          EOF
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            release/*
+            notes.md
+          if-no-files-found: error
+
+  # Only with a tag: attests the files and creates the draft release. The only job with write
+  # access; it does not check out or run anything from the repository.
+  publish:
+    needs: [version, assemble]
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the draft release
+      id-token: write      # sign the provenance attestation (Sigstore)
+      attestations: write  # store it
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+
+      - name: Create the draft release
         env:
+          TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" release/* --clobber
+        run: |
+          gh release create "$TAG" release/* -R "$GITHUB_REPOSITORY" --draft \
+            --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
+          echo "Draft release $TAG created for $GITHUB_SHA. Review it under Releases and publish it." >> "$GITHUB_STEP_SUMMARY"

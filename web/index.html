@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Only this site, GoatCounter (visitor counts) and the Pyodide CDN may run code or be contacted.
+     The converter's worker gets its own policy from its response headers, not from this tag. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at; connect-src 'self' https://bca3244.goatcounter.com https://cdn.jsdelivr.net; img-src 'self' data: https://bca3244.goatcounter.com; style-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prusa2Panda</title>
 <meta name="description" content="Convert PrusaSlicer .3mf projects to Bambu Studio / OrcaSlicer .3mf projects, in your browser.">

@@ -82,7 +82,7 @@ def _parse_map(text: str) -> dict:
             old, new = pair.split("=")
             old_i, new_i = int(old), int(new)
         except ValueError:
-            raise SystemExit(f"Bad filament mapping {pair!r}; expected e.g. 3=2,1=1")
+            raise SystemExit(f"Bad filament mapping {pair!r}; expected e.g. 3=2,1=1") from None
         if old_i < 1 or new_i < 1:
             raise SystemExit(f"Bad filament mapping {pair!r}; numbers start at 1")
         mapping[old_i] = new_i
@@ -98,7 +98,7 @@ def _parse_beds(chunks) -> list | None:
             try:
                 beds.append(int(p))
             except ValueError:
-                raise SystemExit(f"Bad bed number {p!r}; expected e.g. --bed 1 or --bed 1,2")
+                raise SystemExit(f"Bad bed number {p!r}; expected e.g. --bed 1 or --bed 1,2") from None
     return beds
 
 

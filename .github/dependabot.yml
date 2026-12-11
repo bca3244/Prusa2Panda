@@ -1,0 +1,24 @@
+# Weekly update PRs for the pinned GitHub Actions (SHA pins keep their version comment), the
+# hash-pinned build/test tools and the web smoke test's Playwright. CI must pass on each.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /tools/playwright
+    schedule:
+      interval: weekly

@@ -187,16 +187,25 @@ architecture) it runs on.
 
 ## Releases
 
-Before publishing, bump the version in `pyproject.toml` and `prusa2panda/__init__.py` and give
-it a `## X.Y.Z` section in `CHANGELOG.md` (`python tools/check_version.py vX.Y.Z` checks all
-three); the workflow refuses to build a release whose tag does not match.
+1. In a pull request, bump the version in `pyproject.toml` and `prusa2panda/__init__.py` and
+   give it a `## X.Y.Z` section in `CHANGELOG.md` (`python tools/check_version.py vX.Y.Z`
+   checks all three; every pull request checks that the two versions agree and have a
+   CHANGELOG section). Merge it.
+2. Actions → *Release* → *Run workflow* on `main`, with the tag (such as `v0.3.0`).
+   `.github/workflows/release.yml` refuses a tag that does not match the version or already
+   exists. On Windows, macOS (Apple silicon and Intel) and Linux it runs the tests, builds the
+   GUI and the command line tool, converts a small test project with the built binary and
+   checks that the GUI starts. It then writes `SHA256SUMS.txt`, attests the build provenance of
+   every file, and creates a **draft** release with the builds and the CHANGELOG section as
+   notes.
+3. Review the draft under Releases and publish it. Publishing creates the tag on the commit
+   that was built.
 
-Publishing a GitHub release (Releases → *Draft a new release* → new tag such as `v0.2.0` →
-*Publish release*) runs `.github/workflows/release.yml`. On Windows, macOS (Apple silicon and
-Intel) and Linux it runs the tests, builds the GUI and the command line tool, converts a small
-test project with the built binary, checks that the GUI starts, and attaches the builds to the
-release. *Run workflow* on the Actions tab, and every pull request, build them without a
-release.
+*Run workflow* without a tag, and every pull request, build and check everything without a
+release (download the builds from the run).
+
+To check a download: `sha256sum -c SHA256SUMS.txt --ignore-missing`, or
+`gh attestation verify <file> -R bca3244/prusa2panda`.
 
 ## What does not carry over
 

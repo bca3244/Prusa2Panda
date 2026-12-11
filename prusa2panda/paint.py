@@ -26,7 +26,7 @@ def _bits_of(code: str) -> list[int]:
         try:
             n = int(ch, 16)
         except ValueError:
-            raise PaintError(f"non-hex character {ch!r} in paint string")
+            raise PaintError(f"non-hex character {ch!r} in paint string") from None
         bits.extend((n >> i) & 1 for i in range(4))
     return bits
 

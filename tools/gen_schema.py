@@ -25,7 +25,6 @@ The Prusa DEFAULTS come primarily from the reference prusa_schema.py (generated 
 from __future__ import annotations
 
 import argparse
-import ast
 import os
 import re
 import sys
@@ -97,8 +96,6 @@ def strip_if0(src: str) -> str:
 
 def balanced(text: str, start: int) -> tuple:
     """text[start] is an opening bracket; return (inner, index after closing)."""
-    open_c = text[start]
-    close_c = {"(": ")", "{": "}", "[": "]", "<": ">"}[open_c]
     depth = 0
     k = start
     while k < len(text):
@@ -637,7 +634,7 @@ def build(src_dir: str, flavor: str):
             if "enum" not in opts[k] and t in enum_maps:
                 opts[k]["enum"] = [a for a, _ in enum_maps[t]]
     # retry enum defaults now that enum_type is known
-    for k, o in opts.items():
+    for o in opts.values():
         if "default" not in o and o.get("default_src"):
             d = parse_default(o["default_src"], o["type"], ctx, o.get("enum_type"))
             if d is not None:
