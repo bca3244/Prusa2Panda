@@ -365,7 +365,7 @@ def load_config_file(path: str) -> dict:
             try:
                 data = z.read("Metadata/project_settings.config")
             except KeyError:
-                raise ValueError(f"{path!r} has no Metadata/project_settings.config; not a Bambu/Orca project")
+                raise ValueError(f"{path!r} has no Metadata/project_settings.config; not a Bambu/Orca project") from None
         cfg = json.loads(data.decode("utf-8", "replace"))
     else:
         with open(path, encoding="utf-8", errors="replace") as f:

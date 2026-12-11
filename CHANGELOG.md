@@ -7,8 +7,12 @@
   OrcaSlicer printers, processes and filaments of the latest slicer release, references them by
   name, and has the same settings options as the desktop app. Your own custom presets are only
   available in the desktop app.
-- A release whose tag does not match the version in `pyproject.toml` / `prusa2panda/__init__.py`
-  (or has no CHANGELOG section) fails before anything is built.
+- Releases are made with *Run workflow* on the Release workflow, which checks the version, builds
+  every platform and creates a draft release to publish. A tag that does not match the version
+  in `pyproject.toml` / `prusa2panda/__init__.py` (or has no CHANGELOG section) fails before
+  anything is built.
+- Each release has `SHA256SUMS.txt` and a signed build provenance attestation for every file
+  (`gh attestation verify <file> -R bca3244/prusa2panda`).
 
 ## 0.2.0
 

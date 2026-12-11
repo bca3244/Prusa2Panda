@@ -1,0 +1,6 @@
+# Build and test tools for CI and release builds. Edit this file, then regenerate the
+# hash-pinned requirements-build.txt (Dependabot keeps it current):
+#   uv pip compile --universal --generate-hashes --python-version 3.12 requirements-build.in -o requirements-build.txt
+-r requirements.txt
+pyinstaller
+pytest
