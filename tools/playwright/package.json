@@ -3,6 +3,6 @@
   "private": true,
   "description": "Playwright for tools/smoke_web.js (installed with npm ci by the Web workflow).",
   "dependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.65.2"
   }
 }
